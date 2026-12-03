@@ -1,0 +1,259 @@
+{% extends "salon/base.html" %}
+{# Наследуем общий каркас страницы: шапка, меню, скрипты #}
+
+{% block title %}Дашборд автосалона{% endblock %}
+
+{% block content %}
+
+<style>
+  .dashboard-container { padding: 20px; }
+  h2 { font-size: 1.6rem; margin-bottom: 6px; }
+  .dashboard-goal { font-size: 1rem; color: #6c757d; margin-bottom: 14px; }
+  .kpi-card { padding: 18px 20px; margin-bottom: 18px; }
+  .kpi-card .card-title { font-size: 1.05rem; margin-bottom: 4px; }
+  .kpi-card .display-6 { font-size: 2.2rem; margin: 0; font-weight: bold; }
+  .kpi-card .card-text { font-size: 0.95rem; margin-top: 4px; }
+  .chart-card { margin-bottom: 18px; }
+  .chart-card .card-header { padding: 10px 14px; font-size: 1.05rem; font-weight: 600; }
+  .chart-card .card-body { padding: 14px; }
+  .chart-box { position: relative; height: 260px; width: 100%; }
+  .table { font-size: 0.95rem; margin-bottom: 0; }
+  .table th, .table td { padding: 8px 12px; }
+  .table-scroll { max-height: 260px; overflow-y: auto; }
+  .btn { font-size: 1rem; padding: 6px 16px; }
+  .form-label { font-size: 0.95rem; margin-bottom: 4px; }
+  .form-control-sm { font-size: 0.95rem; }
+  .placeholder-gray { color: #6c757d !important; }
+</style>
+
+<div class="dashboard-container">
+
+  <!-- Заголовок и цель дашборда -->
+  <h2>📊 Дашборд мониторинга эффективности продаж</h2>
+  <p class="dashboard-goal">
+    <strong>Цель:</strong> Оперативная оценка состояния продаж для принятия управленческих решений
+  </p>
+
+  <!-- Форма фильтрации: параметры уходят в URL и сохраняются при обновлении -->
+  <form method="get" id="filterForm" class="row g-2 mb-4 p-3 bg-light rounded">
+    <div class="col-md-3">
+      <label class="form-label fw-bold">Период с</label>
+      <input type="date" name="date_from" class="form-control form-control-sm"
+             value="{{ request.GET.date_from }}">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label fw-bold">Период по</label>
+      <input type="date" name="date_to" class="form-control form-control-sm"
+             value="{{ request.GET.date_to }}">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label fw-bold">Марка</label>
+      <input type="text" name="brand" id="brandInput" class="form-control form-control-sm"
+             value="{{ request.GET.brand }}">
+    </div>
+    <div class="col-md-3 d-flex align-items-end">
+      <button type="submit" class="btn btn-primary me-2">Применить</button>
+      <a href="{% url 'dashboard' %}" class="btn btn-secondary">Сброс</a>
+    </div>
+  </form>
+
+  <!-- KPI-карточки: три ключевых показателя -->
+  <div class="row">
+    <div class="col-md-4">
+      <div class="card text-white bg-primary kpi-card">
+        <div class="card-body">
+          <h5 class="card-title">💰 Общая выручка</h5>
+          <p class="card-text display-6">{{ total_revenue|floatformat:0 }} ₽</p>
+          <p class="card-text">Сделок: {{ total_sales_count }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card text-white bg-success kpi-card">
+        <div class="card-body">
+          <h5 class="card-title">📈 Средний чек</h5>
+          <p class="card-text display-6">{{ avg_check|floatformat:0 }} ₽</p>
+          <p class="card-text">Показатель эффективности</p>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card text-white bg-warning kpi-card">
+        <div class="card-body">
+          <h5 class="card-title">🏆 Топ-продавец</h5>
+          <p class="card-text display-6">{{ seller_names.0|default:"—" }}</p>
+          <p class="card-text">{{ seller_revenues.0|floatformat:0 }} ₽</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Графики: первый ряд -->
+  <div class="row">
+    <div class="col-md-6">
+      <div class="card shadow chart-card">
+        <div class="card-header">📊 Топ-5 марок по продажам</div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="brandChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card shadow chart-card">
+        <div class="card-header">💳 Доля способов оплаты</div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="paymentChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Графики: второй ряд -->
+  <div class="row">
+    <div class="col-md-6">
+      <div class="card shadow chart-card">
+        <div class="card-header">👥 Выручка по топ-5 продавцам</div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="sellerChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card shadow chart-card">
+        <div class="card-header">📋 Последние 10 сделок</div>
+        <div class="card-body table-scroll">
+          <table class="table table-sm table-striped">
+            <thead>
+              <tr><th>Договор</th><th>Дата</th><th>Марка</th><th>Сумма</th></tr>
+            </thead>
+            <tbody>
+              {% for sale in recent_sales %}
+              <tr>
+                <td>{{ sale.contractnumber }}</td>
+                <td>{{ sale.saledate|date:"d.m.Y" }}</td>
+                <td>{{ sale.car.brand }}</td>
+                <td>{{ sale.amount|floatformat:0 }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="4" class="text-center">Сделок нет</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Chart.js — библиотека для графиков -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+  // 1. Проверка загрузки Chart.js
+  if (typeof Chart === 'undefined') {
+    document.querySelectorAll('.chart-box').forEach(function(b){
+      b.innerHTML = '<div class="text-center text-danger p-3">Chart.js не загрузился</div>';
+    });
+    return;
+  }
+
+  Chart.defaults.font.size = 13;
+  Chart.defaults.plugins.legend.labels.boxWidth = 14;
+
+  // 2. График: Топ-5 марок по продажам (столбчатая диаграмма)
+  new Chart(document.getElementById('brandChart'), {
+    type: 'bar',
+    data: {
+      labels: {{ brands|safe }},
+      datasets: [{
+        label: 'Продаж',
+        data: {{ brand_counts|safe }},
+        backgroundColor: 'rgba(54,162,235,0.7)'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+    }
+  });
+
+  // 3. График: Доля способов оплаты (кольцевая диаграмма)
+  new Chart(document.getElementById('paymentChart'), {
+    type: 'doughnut',
+    data: {
+      labels: {{ pm_labels|safe }},
+      datasets: [{
+        data: {{ pm_data|safe }},
+        backgroundColor: ['#FF6384','#36A2EB','#FFCE56','#4BC0C0']
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: 'right', labels: { font: { size: 13 } } } }
+    }
+  });
+
+  // 4. График: Выручка по топ-5 продавцам (горизонтальная диаграмма)
+  new Chart(document.getElementById('sellerChart'), {
+    type: 'bar',
+    data: {
+      labels: {{ seller_names|safe }},
+      datasets: [{
+        label: 'Выручка, ₽',
+        data: {{ seller_revenues|safe }},
+        backgroundColor: 'rgba(75,192,192,0.7)'
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { beginAtZero: true } }
+    }
+  });
+
+  // 5. Умный placeholder для поля "Марка":
+  // если поле пустое — показываем серый текст, при вводе он исчезает,
+  // при отправке формы серый текст не уходит в фильтр
+  var brandInput = document.getElementById('brandInput');
+  var filterForm = document.getElementById('filterForm');
+  var PLACEHOLDER = 'Например: BMW';
+  var isFake = false;
+
+  if (!brandInput.value) {
+    brandInput.value = PLACEHOLDER;
+    brandInput.classList.add('placeholder-gray');
+    isFake = true;
+  }
+
+  brandInput.addEventListener('focus', function() {
+    if (isFake) {
+      this.value = '';
+      this.classList.remove('placeholder-gray');
+      isFake = false;
+    }
+  });
+
+  brandInput.addEventListener('blur', function() {
+    if (this.value === '') {
+      this.value = PLACEHOLDER;
+      this.classList.add('placeholder-gray');
+      isFake = true;
+    }
+  });
+
+  filterForm.addEventListener('submit', function() {
+    if (isFake) {
+      brandInput.value = '';
+    }
+  });
+});
+</script>
+
+{% endblock %}

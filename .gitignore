@@ -1,0 +1,18 @@
+# Виртуальное окружение 
+venv/
+
+# Кэш Python
+__pycache__/
+*.pyc
+
+# Файлы macOS
+.DS_Store
+
+# База данных (если есть локальная)
+*.sqlite3
+*.db
+
+# Отчёты и временные файлы
+reports_hard_copy.txt
+*.txt
+!README.md

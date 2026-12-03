@@ -1,0 +1,35 @@
+{% extends "salon/base.html" %}
+
+{% block title %}{{ object|default:"Новый" }} поставщик{% endblock %}
+
+{% block content %}
+
+<!-- Карточка с формой: object — редактируемый поставщик или None -->
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white">
+                <h4 class="mb-0">
+                    {% if object %}Редактирование{% else %}Добавление{% endif %} поставщика
+                </h4>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    {% if form.errors %}
+                        <div class="alert alert-danger">
+                            Пожалуйста, исправьте ошибки в форме.
+                        </div>
+                    {% endif %}
+                    {{ form.as_p }}
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
+                        <a href="{% url 'supplier_list' %}" class="btn btn-secondary">Отмена</a>
+                        <button type="submit" class="btn btn-success">Сохранить</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
